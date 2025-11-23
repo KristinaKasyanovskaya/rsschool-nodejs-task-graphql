@@ -320,39 +320,36 @@ const plugin: FastifyPluginAsyncTypebox = async (fastify) => {
 
           const include: any = {};
           if (hasUserSubscribedTo) {
-            include.userSubscribedTo = {
-              include: {
-                author: true,
-              },
-            };
+            include.userSubscribedTo = true;
           }
           if (hasSubscribedToUser) {
-            include.subscribedToUser = {
-              include: {
-                subscriber: true,
-              },
-            };
+            include.subscribedToUser = true;
           }
 
           const users = await prisma.user.findMany({
             include: Object.keys(include).length > 0 ? include : undefined,
           });
 
+          const userMap = new Map(users.map((u) => [u.id, u]));
+
           for (const user of users) {
- 
+            context.loaders.userLoader.prime(user.id, user);
+          }
+
+          for (const user of users) {
             if (hasUserSubscribedTo && (user as any).userSubscribedTo) {
-              const authors = (user as any).userSubscribedTo.map((sub: any) => sub.author);
+              const junctions = (user as any).userSubscribedTo;
+              const authors = junctions
+                .map((sub: any) => userMap.get(sub.authorId))
+                .filter((u: any) => u);
               context.loaders.userSubscribedToLoader.prime(user.id, authors);
-              for (const author of authors) {
-                context.loaders.userLoader.prime(author.id, author);
-              }
             }
             if (hasSubscribedToUser && (user as any).subscribedToUser) {
-              const subscribers = (user as any).subscribedToUser.map((sub: any) => sub.subscriber);
+              const junctions = (user as any).subscribedToUser;
+              const subscribers = junctions
+                .map((sub: any) => userMap.get(sub.subscriberId))
+                .filter((u: any) => u);
               context.loaders.subscribedToUserLoader.prime(user.id, subscribers);
-              for (const subscriber of subscribers) {
-                context.loaders.userLoader.prime(subscriber.id, subscriber);
-              }
             }
           }
 
